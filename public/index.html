@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KoinX | Crypto Transaction Reconciliation Engine</title>
+  <!-- Google Fonts: Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- ChartJS CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Header / Navigation -->
+  <header>
+    <div class="header-container">
+      <div class="logo">
+        <i class="fa-solid fa-arrows-spin-clockwise logo-icon"></i>
+        <span>Koin<span class="accent-text">X</span></span>
+      </div>
+      <div class="badge">
+        <span class="status-dot"></span>
+        Reconciliation Engine v1.0.0
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- Hero / Intro -->
+    <section class="hero-section">
+      <h1>Crypto Transaction Reconciliation</h1>
+      <p class="subtitle">Ingest, parse, and match ledger datasets from users and exchanges with microsecond precision and configurable tolerance controls.</p>
+    </section>
+
+    <!-- Interactive Config & Upload Section -->
+    <section class="upload-section-grid">
+      <!-- Left Column: Config Panel -->
+      <div class="glass-card config-card">
+        <h2><i class="fa-solid fa-sliders icon-margin"></i>Tolerance Engine Config</h2>
+        <p class="card-desc">Set strict matching limits for matching engine runs.</p>
+        
+        <form id="reconcile-form">
+          <div class="form-group">
+            <label for="timestampTolerance">
+              <span>Timestamp Tolerance (Seconds)</span>
+              <span class="tooltip-container">
+                <i class="fa-solid fa-circle-info"></i>
+                <span class="tooltip-text">Pairs must be within ± this window. Default is 300s (5 mins).</span>
+              </span>
+            </label>
+            <input type="number" id="timestampTolerance" name="timestampToleranceSeconds" value="300" min="1" step="1">
+          </div>
+
+          <div class="form-group">
+            <label for="quantityTolerance">
+              <span>Quantity Tolerance (%)</span>
+              <span class="tooltip-container">
+                <i class="fa-solid fa-circle-info"></i>
+                <span class="tooltip-text">Allowed percentage difference between transaction amounts. Default: 0.01%.</span>
+              </span>
+            </label>
+            <input type="number" id="quantityTolerance" name="quantityTolerancePct" value="0.01" min="0" step="0.0001">
+          </div>
+
+          <div class="form-group">
+            <label for="proximityWindow">
+              <span>Proximity Window (Seconds)</span>
+              <span class="tooltip-container">
+                <i class="fa-solid fa-circle-info"></i>
+                <span class="tooltip-text">Max window to attempt pairing for different IDs. Default: 3600s (1 hour).</span>
+              </span>
+            </label>
+            <input type="number" id="proximityWindow" name="proximityWindowSeconds" value="3600" min="10" step="10">
+          </div>
+        </form>
+      </div>
+
+      <!-- Right Column: Drag & Drop Files -->
+      <div class="glass-card upload-card">
+        <h2><i class="fa-solid fa-file-csv icon-margin"></i>Ingestion Datasets</h2>
+        <p class="card-desc">Provide both your user export and the official exchange ledger files.</p>
+
+        <div class="drag-drop-zone" id="user-drop-zone">
+          <input type="file" id="userFile" accept=".csv" class="file-input">
+          <div class="drag-drop-content">
+            <i class="fa-solid fa-user-gear upload-icon" id="user-icon"></i>
+            <h4 id="user-title">User Transactions CSV</h4>
+            <p id="user-sub">Drag & drop or click to upload</p>
+          </div>
+        </div>
+
+        <div class="drag-drop-zone" id="exchange-drop-zone">
+          <input type="file" id="exchangeFile" accept=".csv" class="file-input">
+          <div class="drag-drop-content">
+            <i class="fa-solid fa-building-columns upload-icon" id="exchange-icon"></i>
+            <h4 id="exchange-title">Exchange Transactions CSV</h4>
+            <p id="exchange-sub">Drag & drop or click to upload</p>
+          </div>
+        </div>
+
+        <button type="button" class="btn-primary" id="btn-reconcile" disabled>
+          <i class="fa-solid fa-wand-magic-sparkles"></i> Run Reconciliation
+        </button>
+      </div>
+    </section>
+
+    <!-- Loading Screen (Hidden by default) -->
+    <div class="loading-overlay" id="loading-overlay">
+      <div class="spinner-container">
+        <div class="pulse-spinner"></div>
+        <h3>Reconciling Transactions...</h3>
+        <p>Parsing CSVs, storing records, and running proximity match scores...</p>
+      </div>
+    </div>
+
+    <!-- Results Section (Hidden by default) -->
+    <section class="results-section hidden" id="results-section">
+      <div class="results-header-bar">
+        <div>
+          <h2><i class="fa-solid fa-chart-line icon-margin"></i>Reconciliation Report</h2>
+          <p class="run-id-text">Run ID: <span id="display-run-id">--</span></p>
+        </div>
+        <div class="action-buttons">
+          <button class="btn-secondary" id="btn-download-csv">
+            <i class="fa-solid fa-file-arrow-down"></i> Download CSV Report
+          </button>
+        </div>
+      </div>
+
+      <!-- Dashboard Cards & Charts -->
+      <div class="dashboard-grid">
+        <!-- Summary Cards -->
+        <div class="summary-cards-container">
+          <div class="stat-card border-matched" onclick="switchTab('matched')">
+            <div class="stat-icon background-matched"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="stat-value" id="count-matched">0</div>
+            <div class="stat-label">Matched Pairs</div>
+          </div>
+          
+          <div class="stat-card border-conflicting" onclick="switchTab('conflicting')">
+            <div class="stat-icon background-conflicting"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div class="stat-value" id="count-conflicting">0</div>
+            <div class="stat-label">Conflicting Rows</div>
+          </div>
+
+          <div class="stat-card border-unmatched-user" onclick="switchTab('unmatched-user')">
+            <div class="stat-icon background-unmatched-user"><i class="fa-solid fa-circle-xmark"></i></div>
+            <div class="stat-value" id="count-unmatched-user">0</div>
+            <div class="stat-label">Unmatched (User Only)</div>
+          </div>
+
+          <div class="stat-card border-unmatched-exchange" onclick="switchTab('unmatched-exchange')">
+            <div class="stat-icon background-unmatched-exchange"><i class="fa-solid fa-circle-minus"></i></div>
+            <div class="stat-value" id="count-unmatched-exchange">0</div>
+            <div class="stat-label">Unmatched (Exchange Only)</div>
+          </div>
+
+          <div class="stat-card border-flagged" onclick="switchTab('flagged')">
+            <div class="stat-icon background-flagged"><i class="fa-solid fa-bug"></i></div>
+            <div class="stat-value" id="count-flagged">0</div>
+            <div class="stat-label">Flagged (Errors)</div>
+          </div>
+        </div>
+
+        <!-- Chart Card -->
+        <div class="glass-card chart-card">
+          <h3>Breakdown Distribution</h3>
+          <div class="chart-wrapper">
+            <canvas id="reconciliationChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Tables -->
+      <div class="glass-card table-card">
+        <!-- Tab Navigation -->
+        <div class="tab-navigation">
+          <button class="tab-btn active" onclick="switchTab('matched')" id="tab-btn-matched">
+            <i class="fa-solid fa-circle-check"></i> Matched
+          </button>
+          <button class="tab-btn" onclick="switchTab('conflicting')" id="tab-btn-conflicting">
+            <i class="fa-solid fa-triangle-exclamation"></i> Conflicting
+          </button>
+          <button class="tab-btn" onclick="switchTab('unmatched-user')" id="tab-btn-unmatched-user">
+            <i class="fa-solid fa-user-slash"></i> User Only
+          </button>
+          <button class="tab-btn" onclick="switchTab('unmatched-exchange')" id="tab-btn-unmatched-exchange">
+            <i class="fa-solid fa-building-circle-exclamation"></i> Exchange Only
+          </button>
+          <button class="tab-btn" onclick="switchTab('flagged')" id="tab-btn-flagged">
+            <i class="fa-solid fa-bug"></i> Ingestion Errors
+          </button>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="table-actions">
+          <div class="search-input-wrapper">
+            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+            <input type="text" id="table-search" placeholder="Search by Asset, ID, Type or Reason..." oninput="handleSearch()">
+          </div>
+          <span class="results-count" id="results-count-display">Showing 0 entries</span>
+        </div>
+
+        <!-- Tables Container -->
+        <div class="table-responsive">
+          <!-- Matched Table -->
+          <table class="data-table" id="table-matched">
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Type</th>
+                <th>User Tx ID</th>
+                <th>User Qty</th>
+                <th>User Time</th>
+                <th>Exchange Tx ID</th>
+                <th>Exchange Qty</th>
+                <th>Exchange Time</th>
+                <th>Match Details</th>
+              </tr>
+            </thead>
+            <tbody id="body-matched"></tbody>
+          </table>
+
+          <!-- Conflicting Table -->
+          <table class="data-table hidden" id="table-conflicting">
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Type</th>
+                <th>User Details</th>
+                <th>Exchange Details</th>
+                <th>Conflict Reason</th>
+              </tr>
+            </thead>
+            <tbody id="body-conflicting"></tbody>
+          </table>
+
+          <!-- Unmatched User Table -->
+          <table class="data-table hidden" id="table-unmatched-user">
+            <thead>
+              <tr>
+                <th>Tx ID</th>
+                <th>Timestamp</th>
+                <th>Type</th>
+                <th>Asset</th>
+                <th>Quantity</th>
+                <th>Price USD</th>
+                <th>Fee</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="body-unmatched-user"></tbody>
+          </table>
+
+          <!-- Unmatched Exchange Table -->
+          <table class="data-table hidden" id="table-unmatched-exchange">
+            <thead>
+              <tr>
+                <th>Tx ID</th>
+                <th>Timestamp</th>
+                <th>Type</th>
+                <th>Asset</th>
+                <th>Quantity</th>
+                <th>Price USD</th>
+                <th>Fee</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="body-unmatched-exchange"></tbody>
+          </table>
+
+          <!-- Flagged Table -->
+          <table class="data-table hidden" id="table-flagged">
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>Raw Row Snippet</th>
+                <th>Validation Issues Found</th>
+              </tr>
+            </thead>
+            <tbody id="body-flagged"></tbody>
+          </table>
+
+          <!-- Empty State -->
+          <div class="empty-state hidden" id="table-empty">
+            <i class="fa-solid fa-folder-open empty-icon"></i>
+            <h4>No entries found</h4>
+            <p>Try refining your search or verify uploaded CSV datasets.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 KoinX. Built for Backend taking home assignment - Transaction Reconciliation Engine.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
